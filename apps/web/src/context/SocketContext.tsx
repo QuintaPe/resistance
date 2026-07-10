@@ -117,9 +117,18 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             }
         });
 
+        // 🔄 La lista de desconectados se deriva siempre del estado del servidor,
+        // así los clientes que se (re)conectan tarde también la ven correcta
+        const syncDisconnectedPlayers = (state: PublicState) => {
+            setDisconnectedPlayers(
+                state.players.filter((p) => p.connected === false).map((p) => p.id)
+            );
+        };
+
         // Estado público del juego
         socket.on(SOCKET_EVENTS.ROOM_UPDATE, (state: PublicState) => {
             setRoomState(state);
+            syncDisconnectedPlayers(state);
             // Si volvemos al lobby, limpiar roles
             if (state.phase === "lobby") {
                 setRole(null);
@@ -129,6 +138,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
         socket.on(SOCKET_EVENTS.GAME_UPDATE, (state: PublicState) => {
             setRoomState(state);
+            syncDisconnectedPlayers(state);
         });
 
         // Rol privado del jugador (solo recibido una vez por jugador)
@@ -138,27 +148,14 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         });
 
         // 📢 Notificación cuando un jugador se desconecta
+        // (la lista de desconectados se sincroniza vía room:update / game:update)
         socket.on(SOCKET_EVENTS.PLAYER_DISCONNECTED, (data: { playerId: string; message: string; isTemporary?: boolean }) => {
-            // Si es una desconexión temporal, agregar a la lista de desconectados
-            if (data.isTemporary) {
-                setDisconnectedPlayers(prev => {
-                    const newList = prev.includes(data.playerId) ? prev : [...prev, data.playerId];
-                    return newList;
-                });
-            }
-
             setNotification(data.message);
             setTimeout(() => setNotification(null), TIMINGS.NOTIFICATION_DURATION);
         });
 
         // 📢 Notificación cuando un jugador se reconecta
         socket.on(SOCKET_EVENTS.PLAYER_RECONNECTED, (data: { playerId: string; message: string }) => {
-            // Remover de la lista de desconectados
-            setDisconnectedPlayers(prev => {
-                const newList = prev.filter(id => id !== data.playerId);
-                return newList;
-            });
-
             setNotification(data.message);
             setTimeout(() => setNotification(null), TIMINGS.SUCCESS_NOTIFICATION);
         });
@@ -168,9 +165,11 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             setNotification(data.message);
             // Limpiar datos de sesión
             clearSessionData();
+            setPlayerId(null);
             setRole(null);
             setSpies([]);
             setRoomState(null);
+            setDisconnectedPlayers([]);
             // La navegación al home la manejará el componente que escuche esto
         });
 
@@ -286,9 +285,16 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     );
 
     const leaveRoom = useCallback(() => {
+        // 📢 Avisar al servidor para que nos elimine inmediatamente de la sala
+        // (si no, quedaríamos como "desconectados" durante el tiempo de gracia)
+        const { roomCode } = getSessionData();
+        if (roomCode) {
+            socket.emit(SOCKET_EVENTS.ROOM_LEAVE, { roomCode });
+        }
         // Limpiar datos de sesión
         clearSessionData();
         // Resetear estados
+        setPlayerId(null);
         setRole(null);
         setSpies([]);
         setRoomState(null);

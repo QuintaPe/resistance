@@ -91,8 +91,8 @@ const Lobby: React.FC = () => {
         );
     }
 
-    const leader = roomState.players[roomState.leaderIndex];
-    const canStart = roomState.players.length >= MIN_PLAYERS && playerId === leader.id;
+    const leader = roomState.players[roomState.leaderIndex] ?? roomState.players[0];
+    const canStart = roomState.players.length >= MIN_PLAYERS && playerId === leader?.id;
 
     const handleStart = () => {
         if (roomCode) startGame(roomCode);
@@ -180,7 +180,7 @@ const Lobby: React.FC = () => {
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-80 overflow-y-auto custom-scrollbar">
                             {roomState.players.map((p, index) => {
                                 const isPlayerCreator = p.id === roomState.creatorId;
-                                const isPlayerLeader = p.id === leader.id;
+                                const isPlayerLeader = p.id === leader?.id;
                                 const canKickThisPlayer = isCreator && p.id !== playerId;
                                 const canPromoteToLeader = isCreator && !isPlayerLeader;
                                 const isKicking = kickingPlayer === p.id;

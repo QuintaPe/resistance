@@ -23,6 +23,7 @@ export const SOCKET_EVENTS = {
     // Sala
     ROOM_CREATE: "room:create",
     ROOM_JOIN: "room:join",
+    ROOM_LEAVE: "room:leave",
     ROOM_UPDATE: "room:update",
     ROOM_CHANGE_LEADER: "room:changeLeader",
 
