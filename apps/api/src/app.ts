@@ -16,7 +16,8 @@ export function createApp() {
 
   // Rutas simples (solo para pruebas)
   app.get('/health', (_, res) => {
-    res.json({ ok: true });
+    // uptime permite detectar reinicios del servidor (que borran las salas en memoria)
+    res.json({ ok: true, uptimeSeconds: Math.floor(process.uptime()) });
   });
 
   // Middleware global de errores

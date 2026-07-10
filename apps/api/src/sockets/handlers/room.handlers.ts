@@ -30,8 +30,10 @@ export function registerRoomHandlers(io: Server, socket: Socket): void {
             return callback?.({ error: "La sala no existe" });
         }
 
-        // Verificar reconexión
-        if (sessionId && roomService.hasDisconnectedPlayer(roomCode, sessionId)) {
+        // Verificar reconexión: basta con que el sessionId pertenezca a un jugador
+        // de la sala, aunque el servidor aún no haya procesado su desconexión
+        // (p. ej. refresco de página o cambio de red antes del pingTimeout).
+        if (sessionId && roomService.findPlayerBySessionId(roomCode, sessionId)) {
             console.log(`🔄 Intento de reconexión con sessionId: ${sessionId}`);
 
             const reconnected = roomService.reconnectPlayer(roomCode, sessionId, socket.id);
@@ -41,18 +43,22 @@ export function registerRoomHandlers(io: Server, socket: Socket): void {
 
                 const reconnectedPlayer = room.players.find(p => p.sessionId === sessionId);
                 if (reconnectedPlayer) {
-                    const wasSpy = room.state.spies.includes(sessionId);
-
-                    const roleData = {
-                        role: wasSpy ? 'spy' : 'resistance',
-                        spies: wasSpy ? room.state.spies : undefined
-                    };
-
-                    console.log(`✅ Jugador reconectado. Enviando rol: ${roleData.role} (sessionId: ${sessionId})`);
-                    io.to(socket.id).emit(GAME_EVENTS.ROLE, roleData);
-
                     const publicState = roomService.getPublicState(roomCode);
-                    io.to(socket.id).emit(GAME_EVENTS.UPDATE, publicState);
+
+                    // El rol solo existe con la partida en curso
+                    if (room.state.phase !== 'lobby') {
+                        const wasSpy = room.state.spies.includes(sessionId);
+                        const isGameOver = room.state.phase === 'reveal';
+
+                        const roleData = {
+                            role: wasSpy ? 'spy' : 'resistance',
+                            spies: (wasSpy || isGameOver) ? room.state.spies : undefined
+                        };
+
+                        console.log(`✅ Jugador reconectado. Enviando rol: ${roleData.role} (sessionId: ${sessionId})`);
+                        io.to(socket.id).emit(GAME_EVENTS.ROLE, roleData);
+                        io.to(socket.id).emit(GAME_EVENTS.UPDATE, publicState);
+                    }
 
                     io.to(roomCode).emit(ROOM_EVENTS.UPDATE, publicState);
                     io.to(roomCode).emit(PLAYER_EVENTS.RECONNECTED, {
@@ -82,6 +88,41 @@ export function registerRoomHandlers(io: Server, socket: Socket): void {
         io.to(roomCode).emit(ROOM_EVENTS.UPDATE, roomService.getPublicState(roomCode));
     });
 
+    // Salir voluntariamente de la sala
+    socket.on(ROOM_EVENTS.LEAVE, ({ roomCode }, callback) => {
+        const room = roomService.getRoom(roomCode);
+        if (!room) {
+            return callback?.({ ok: true });
+        }
+
+        const sessionData = roomService.getSessionIdFromSocket(socket.id);
+        if (!sessionData || sessionData.roomCode !== roomCode) {
+            return callback?.({ ok: true });
+        }
+
+        const sessionId = sessionData.sessionId;
+        const wasCreator = roomService.isCreator(roomCode, sessionId);
+
+        console.log(`🚪 Jugador ${sessionId} sale voluntariamente de la sala ${roomCode}`);
+
+        socket.leave(roomCode);
+        const updatedRoom = roomService.removePlayer(roomCode, sessionId);
+
+        if (updatedRoom) {
+            if (wasCreator) {
+                roomService.transferCreator(roomCode);
+                io.to(roomCode).emit(CREATOR_EVENTS.CHANGED, {
+                    message: 'El creador ha salido. Se ha transferido el rol.'
+                });
+            }
+            io.to(roomCode).emit(ROOM_EVENTS.UPDATE, roomService.getPublicState(roomCode));
+        } else {
+            console.log(`Sala ${roomCode} eliminada (quedó vacía)`);
+        }
+
+        callback?.({ ok: true });
+    });
+
     // Expulsar jugador
     socket.on(PLAYER_EVENTS.KICK, ({ roomCode, targetPlayerId }, callback) => {
         console.log(`📩 Solicitud de expulsión recibida para expulsar ${targetPlayerId} en sala ${roomCode}`);
@@ -103,6 +144,9 @@ export function registerRoomHandlers(io: Server, socket: Socket): void {
             return callback?.({ error: "No se pudo identificar al solicitante" });
         }
 
+        // Obtener el socket del objetivo ANTES de eliminarlo (kickPlayer borra el mapeo)
+        const targetSocketId = roomService.getSocketId(roomCode, targetPlayerId);
+
         const result = roomService.kickPlayer(roomCode, requesterSessionId, targetPlayerId);
 
         if (!result.success) {
@@ -110,7 +154,6 @@ export function registerRoomHandlers(io: Server, socket: Socket): void {
             return callback?.({ error: result.error });
         }
 
-        const targetSocketId = roomService.getSocketId(roomCode, targetPlayerId);
         if (targetSocketId) {
             io.to(targetSocketId).emit(PLAYER_EVENTS.KICKED, {
                 message: 'Has sido expulsado de la sala por el creador'

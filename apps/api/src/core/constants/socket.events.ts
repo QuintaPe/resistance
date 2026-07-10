@@ -11,6 +11,7 @@
 export const ROOM_EVENTS = {
     CREATE: 'room:create',
     JOIN: 'room:join',
+    LEAVE: 'room:leave',
     UPDATE: 'room:update',
     CHANGE_LEADER: 'room:changeLeader',
 } as const;

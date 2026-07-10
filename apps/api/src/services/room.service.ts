@@ -61,6 +61,17 @@ class RoomService {
 
         const finalSessionId = sessionId || this.generateSessionId();
 
+        // Si el sessionId ya existe en la sala, actualizar en vez de duplicar
+        const existing = room.players.find(p => p.id === finalSessionId);
+        if (existing) {
+            existing.name = name;
+            existing.connected = true;
+            existing.disconnectedAt = null;
+            room.socketMapping.set(finalSessionId, socketId);
+            console.log(`♻️ Jugador ya existente actualizado: ${name} (sessionId: ${finalSessionId}, socketId: ${socketId})`);
+            return finalSessionId;
+        }
+
         room.players.push({
             id: finalSessionId,
             sessionId: finalSessionId,
@@ -90,8 +101,24 @@ class RoomService {
         const room = this.rooms.get(roomCode);
         if (!room) return null;
 
+        const removedIndex = room.players.findIndex(p => p.id === sessionId);
         room.players = room.players.filter(p => p.id !== sessionId);
+
+        // Limpiar todos los datos de partida del jugador
         room.state.spies = room.state.spies.filter(spyId => spyId !== sessionId);
+        delete room.state.teamVotes[sessionId];
+        delete room.state.missionActions[sessionId];
+        room.state.votedPlayers = room.state.votedPlayers.filter(id => id !== sessionId);
+        room.state.playersActed = room.state.playersActed.filter(id => id !== sessionId);
+        room.state.proposedTeam = room.state.proposedTeam.filter(id => id !== sessionId);
+
+        // Limpiar registros de desconexión y mapeo de socket
+        const timer = room.disconnectTimers.get(sessionId);
+        if (timer) {
+            clearTimeout(timer);
+            room.disconnectTimers.delete(sessionId);
+        }
+        room.disconnectedPlayers.delete(sessionId);
         room.socketMapping.delete(sessionId);
 
         console.log(`🗑️ Jugador eliminado (sessionId: ${sessionId})`);
@@ -100,6 +127,14 @@ class RoomService {
             this.clearRoomTimers(roomCode);
             this.rooms.delete(roomCode);
             return null;
+        }
+
+        // Ajustar leaderIndex para que nunca quede fuera de rango
+        if (removedIndex !== -1 && removedIndex < room.state.leaderIndex) {
+            room.state.leaderIndex -= 1;
+        }
+        if (room.state.leaderIndex >= room.players.length || room.state.leaderIndex < 0) {
+            room.state.leaderIndex = 0;
         }
 
         return room;
@@ -158,7 +193,8 @@ class RoomService {
             players: room.players.map(p => ({
                 id: p.id,
                 sessionId: p.sessionId,
-                name: p.name
+                name: p.name,
+                connected: p.connected
             })),
             creatorId: room.creatorId,
             phase: state.phase,
@@ -262,11 +298,12 @@ class RoomService {
     }
 
     /**
-     * Marca un jugador como desconectado temporalmente
+     * Marca un jugador como desconectado temporalmente.
+     * Si no se reconecta antes de `graceMs`, se ejecuta `onTimeout`.
      */
-    markPlayerDisconnected(roomCode: string, socketId: string, onTimeout: () => void): void {
+    markPlayerDisconnected(roomCode: string, socketId: string, graceMs: number, onTimeout: () => void): string | null {
         const room = this.rooms.get(roomCode);
-        if (!room) return;
+        if (!room) return null;
 
         let playerSessionId: string | null = null;
         for (const [sessionId, sid] of room.socketMapping.entries()) {
@@ -276,10 +313,10 @@ class RoomService {
             }
         }
 
-        if (!playerSessionId) return;
+        if (!playerSessionId) return null;
 
         const playerIndex = room.players.findIndex(p => p.id === playerSessionId);
-        if (playerIndex === -1) return;
+        if (playerIndex === -1) return null;
 
         const player = room.players[playerIndex];
 
@@ -288,34 +325,32 @@ class RoomService {
 
         room.socketMapping.delete(playerSessionId);
 
-        console.log(`⏳ Jugador ${player.name} marcado como desconectado (sessionId: ${playerSessionId}). Esperando reconexión (5 minutos)...`);
+        console.log(`⏳ Jugador ${player.name} marcado como desconectado (sessionId: ${playerSessionId}). Esperando reconexión (${Math.round(graceMs / 1000)}s)...`);
 
-        if (room.state.phase !== 'lobby') {
-            const wasSpy = room.state.spies.includes(playerSessionId);
+        const wasSpy = room.state.spies.includes(playerSessionId);
 
-            room.disconnectedPlayers.set(playerSessionId, {
-                name: player.name,
-                wasSpy,
-                sessionId: playerSessionId,
-                disconnectTime: Date.now(),
-                playerIndex: playerIndex
-            });
+        room.disconnectedPlayers.set(playerSessionId, {
+            name: player.name,
+            wasSpy,
+            sessionId: playerSessionId,
+            disconnectTime: Date.now(),
+            playerIndex: playerIndex
+        });
 
-            const timeout = setTimeout(() => {
-                console.log(`⏰ Timeout alcanzado para ${player.name}. Eliminando permanentemente...`);
+        // Cancelar un timer previo si existiera
+        const previousTimer = room.disconnectTimers.get(playerSessionId);
+        if (previousTimer) clearTimeout(previousTimer);
 
-                if (wasSpy) {
-                    room.state.spies = room.state.spies.filter(spyId => spyId !== playerSessionId);
-                    console.log(`🕵️ Eliminado ${playerSessionId} del array de espías`);
-                }
+        const timeout = setTimeout(() => {
+            console.log(`⏰ Timeout alcanzado para ${player.name}. Eliminando permanentemente...`);
+            room.disconnectedPlayers.delete(playerSessionId!);
+            room.disconnectTimers.delete(playerSessionId!);
+            onTimeout();
+        }, graceMs);
 
-                room.disconnectedPlayers.delete(playerSessionId!);
-                room.disconnectTimers.delete(playerSessionId!);
-                onTimeout();
-            }, 300000); // 5 minutos
+        room.disconnectTimers.set(playerSessionId, timeout);
 
-            room.disconnectTimers.set(playerSessionId, timeout);
-        }
+        return playerSessionId;
     }
 
     /**
@@ -366,26 +401,8 @@ class RoomService {
 
         console.log(`👢 ${creatorId} expulsando a ${targetPlayer.name} (sessionId: ${targetPlayerId}) de la sala ${roomCode}`);
 
-        if (room.state.phase !== 'lobby') {
-            room.state.spies = room.state.spies.filter(spyId => spyId !== targetPlayerId);
-            delete room.state.teamVotes[targetPlayerId];
-            delete room.state.missionActions[targetPlayerId];
-            room.state.votedPlayers = room.state.votedPlayers.filter(id => id !== targetPlayerId);
-            room.state.playersActed = room.state.playersActed.filter(id => id !== targetPlayerId);
-            room.state.proposedTeam = room.state.proposedTeam.filter(id => id !== targetPlayerId);
-
-            console.log(`🧹 Limpiado datos de partida para sessionId: ${targetPlayerId}`);
-        }
-
-        room.players = room.players.filter(p => p.id !== targetPlayerId);
-
-        const timer = room.disconnectTimers.get(targetPlayerId);
-        if (timer) {
-            clearTimeout(timer);
-            room.disconnectTimers.delete(targetPlayerId);
-        }
-        room.disconnectedPlayers.delete(targetPlayerId);
-        room.socketMapping.delete(targetPlayerId);
+        // removePlayer limpia datos de partida, timers, mapeo y ajusta el leaderIndex
+        this.removePlayer(roomCode, targetPlayerId);
 
         console.log(`✅ Jugador ${targetPlayer.name} expulsado exitosamente`);
         return { success: true };
