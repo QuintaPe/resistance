@@ -26,7 +26,7 @@ jobs:
       # solo instale y construya la API y que PM2 la ejecute desde apps/api,
       # donde está su .env.
       - name: Deploy to VPS
-        uses: appleboy/ssh-action@v1.0.3
+        uses: appleboy/ssh-action@v1.2.5
         with:
           host: ${{ secrets.DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}
