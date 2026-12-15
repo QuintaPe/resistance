@@ -11,7 +11,7 @@ const isLocalStorageAvailable = () => {
         localStorage.setItem(test, test);
         localStorage.removeItem(test);
         return true;
-    } catch (e) {
+    } catch {
         return false;
     }
 };
@@ -25,7 +25,7 @@ export const saveSessionData = (sessionId: string, roomCode: string, playerName:
         localStorage.setItem(STORAGE_KEYS.SESSION_ID, sessionId);
         localStorage.setItem(STORAGE_KEYS.ROOM_CODE, roomCode);
         localStorage.setItem(STORAGE_KEYS.PLAYER_NAME, playerName);
-    } catch (error) {
+    } catch {
         // Error silencioso
     }
 };
@@ -43,7 +43,7 @@ export const getSessionData = () => {
         };
 
         return data;
-    } catch (error) {
+    } catch {
         return { sessionId: null, roomCode: null, playerName: null };
     }
 };
@@ -57,7 +57,7 @@ export const clearSessionData = () => {
         localStorage.removeItem(STORAGE_KEYS.SESSION_ID);
         localStorage.removeItem(STORAGE_KEYS.ROOM_CODE);
         localStorage.removeItem(STORAGE_KEYS.PLAYER_NAME);
-    } catch (error) {
+    } catch {
         // Error silencioso
     }
 };
