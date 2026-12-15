@@ -1,0 +1,34 @@
+name: Deploy API
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/api/**'
+      - 'packages/**'
+      - 'package-lock.json'
+      - '.github/workflows/deploy-api.yml'
+  workflow_dispatch:
+
+# Nunca dos despliegues a la vez; el que llega después espera.
+concurrency:
+  group: deploy-api
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      # La clave de despliegue tiene un forced command en el VPS
+      # (~/bin/deploy.sh) que recibe el nombre del proyecto como comando.
+      # ~/bin/deploy.d/resistance-back.conf (WORKSPACE=apps/api) hace que
+      # solo instale y construya la API y que PM2 la ejecute desde apps/api,
+      # donde está su .env.
+      - name: Deploy to VPS
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          script: resistance-back
