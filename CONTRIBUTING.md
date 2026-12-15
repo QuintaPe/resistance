@@ -111,8 +111,8 @@ Las sugerencias de mejoras también se rastrean como issues.
 
 ```bash
 # Fork el repositorio en GitHub, luego:
-git clone https://github.com/TU-USUARIO/the-resistance-front.git
-cd the-resistance-front
+git clone https://github.com/TU-USUARIO/resistance.git
+cd resistance
 ```
 
 ### 2. Crear una Rama
@@ -134,27 +134,38 @@ git checkout -b fix/descripcion-del-bug
 
 ### 3. Instalar Dependencias
 
+Desde la raíz del repo (instala la API y la web, con un único `package-lock.json`):
+
 ```bash
 npm install
 ```
 
+Para añadir una dependencia, hazlo en la app que la usa:
+`npm install <paquete> -w @resistance/web` (o `-w @resistance/api`).
+
 ### 4. Configurar el Entorno
 
-Crea un archivo `.env` basado en `.env.example`:
+Cada app tiene su `.env.example`:
 
 ```bash
-cp .env.example .env
+cp apps/api/.env.example apps/api/.env
+cp apps/web/.env.example apps/web/.env
 ```
 
 ### 5. Desarrollar
 
 ```bash
-# Inicia el servidor de desarrollo
+# Arranca el servidor de juego y la web a la vez
 npm run dev
 
-# En otra terminal, ejecuta el linter mientras desarrollas
-npm run lint
+# Antes de hacer commit: typecheck + lint de todo (lo mismo que la CI)
+npm run check
 ```
+
+Si cambias un evento de Socket.IO o la forma de sus datos, el cambio del
+servidor (`apps/api/src/core/constants/socket.events.ts`) y el de la web
+(`apps/web/src/constants/`, `apps/web/src/types/socket.ts`) van **en el mismo
+PR**.
 
 ### 6. Commit
 
@@ -390,36 +401,8 @@ Closes #(issue)
 
 ## 🧪 Testing
 
-### Ejecutar Tests
-
-```bash
-# Ejecutar todos los tests
-npm test
-
-# Tests en modo watch
-npm test -- --watch
-
-# Tests con coverage
-npm test -- --coverage
-```
-
-### Escribir Tests
-
-- Escribe tests para nuevas características
-- Asegúrate que los tests pasen antes de hacer commit
-- Usa nombres descriptivos para los tests
-
-```typescript
-describe('PlayerList', () => {
-  it('should render all players', () => {
-    // Test implementation
-  });
-
-  it('should highlight the current player', () => {
-    // Test implementation
-  });
-});
-```
+Todavía no hay tests automatizados. Hasta entonces, `npm run check` y
+probar la partida en local con varias pestañas son la comprobación mínima.
 
 ---
 

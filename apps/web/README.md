@@ -69,8 +69,8 @@ Asegúrate de tener instalado:
 ### Clonar el Repositorio
 
 ```bash
-git clone https://github.com/tu-usuario/the-resistance-front.git
-cd the-resistance-front
+git clone https://github.com/QuintaPe/resistance.git
+cd resistance
 ```
 
 ### Instalar Dependencias
@@ -86,7 +86,7 @@ yarn install
 Crea un archivo `.env` en la raíz del proyecto:
 
 ```env
-VITE_SOCKET_URL=http://localhost:3000
+VITE_SOCKET_SERVER_URL=http://localhost:3000
 ```
 
 > **Nota**: Asegúrate de tener el servidor backend corriendo. El backend se conecta por defecto al puerto 3000.
@@ -389,7 +389,7 @@ npm run preview      # Vista previa de build de producción
 npm run lint         # Ejecuta ESLint para encontrar problemas
 
 # Utilidades
-npm run type-check   # Verifica tipos TypeScript
+npm run typecheck    # Verifica tipos TypeScript
 npm run format       # Formatea código (si está configurado)
 ```
 
@@ -443,7 +443,7 @@ Para reportar bugs o solicitar features, abre un [Issue](https://github.com/tu-u
 
 ## 📄 Licencia
 
-Este proyecto está bajo una **Licencia de Uso No Comercial** - ver el archivo [LICENSE](LICENSE) para todos los detalles.
+Este proyecto está bajo una **Licencia de Uso No Comercial** - ver el archivo [LICENSE](../../LICENSE) para todos los detalles.
 
 ### ⚠️ Importante
 
