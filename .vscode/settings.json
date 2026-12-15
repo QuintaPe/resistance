@@ -1,0 +1,4 @@
+{
+  "eslint.workingDirectories": [{ "pattern": "apps/*" }],
+  "typescript.tsdk": "node_modules/typescript/lib"
+}

@@ -1,0 +1,38 @@
+# Dependencias
+node_modules/
+
+# Builds
+dist/
+dist-ssr/
+*.tsbuildinfo
+.output/
+.vinxi/
+.nitro/
+.tanstack/
+
+# Entorno (los .env.example sí se versionan)
+.env
+.env.*
+!.env.example
+*.local
+
+# Base de datos local de desarrollo (fallback de drizzle.config.ts)
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Cloudflare / Vercel
+.wrangler/
+.dev.vars
+.vercel/
+
+# Editores y sistema
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+.DS_Store
+*.sw?
+coverage/
