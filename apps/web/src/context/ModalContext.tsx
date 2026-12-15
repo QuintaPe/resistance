@@ -112,6 +112,8 @@ export const ModalProvider: React.FC<{ children: React.ReactNode }> = ({
     );
 };
 
+// El hook vive junto a su provider a propósito; solo afecta al fast refresh.
+// eslint-disable-next-line react-refresh/only-export-components
 export const useModal = () => {
     const context = useContext(ModalContext);
     if (!context) {
